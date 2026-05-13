@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>株攻略事典 Pro</title>
+    <!-- グラフライブラリ Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --accent: #2c3e50; --bg: #f4f7f6; --card: #ffffff; --star: #f1c40f; --text: #333; }
+        body { font-family: 'Helvetica Neue', Arial, 'Hiragino Sans', sans-serif; background: var(--bg); margin: 0; padding-bottom: 80px; color: var(--text); }
+        header { background: var(--accent); color: white; padding: 15px; text-align: center; font-weight: bold; position: sticky; top: 0; z-index: 1000; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        
+        /* カテゴリナビゲーション */
+        .nav-container { background: white; border-bottom: 1px solid #ddd; position: sticky; top: 50px; z-index: 999; overflow-x: auto; display: flex; }
+        .nav-item { padding: 12px 18px; white-space: nowrap; cursor: pointer; font-size: 0.85rem; color: #7f8c8d; border-bottom: 3px solid transparent; flex-shrink: 0; }
+        .nav-item.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: bold; }
+
+        .container { padding: 15px; max-width: 700px; margin: auto; }
+        .search-bar { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 15px; box-sizing: border-box; font-size: 1rem; }
+
+        /* 単語カード */
+        .card { background: var(--card); border-radius: 12px; padding: 18px; margin-bottom: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); transition: transform 0.2s; }
+        .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+        .word-title { font-size: 1.1rem; font-weight: bold; color: #2c3e50; }
+        .stars { color: var(--star); font-size: 0.9rem; letter-spacing: 2px; }
+        .cat-tag { font-size: 0.7rem; background: #ecf0f1; color: #7f8c8d; padding: 2px 8px; border-radius: 4px; margin-top: 4px; display: inline-block; }
+        .definition { font-size: 0.9rem; line-height: 1.6; color: #555; margin: 10px 0; }
+
+        /* グラフ描画エリア */
+        .chart-wrapper { background: #fdfdfd; border: 1px solid #f0f0f0; border-radius: 8px; padding: 10px; height: 180px; margin-top: 10px; }
+
+        /* 追加ボタンとフォーム */
+        .fab { position: fixed; bottom: 20px; right: 20px; background: var(--accent); color: white; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); cursor: pointer; z-index: 1001; }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 2000; justify-content: center; align-items: center; padding: 20px; }
+        .modal-content { background: white; padding: 25px; border-radius: 16px; width: 100%; max-width: 450px; max-height: 90vh; overflow-y: auto; }
+        .modal h3 { margin-top: 0; }
+        input, select, textarea { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        .btn-group { display: flex; gap: 10px; margin-top: 15px; }
+        .btn { flex: 1; padding: 12px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .btn-save { background: var(--accent); color: white; }
+        .btn-cancel { background: #eee; color: #666; }
+        .delete-link { font-size: 0.75rem; color: #bdc3c7; cursor: pointer; text-decoration: underline; margin-top: 15px; display: block; text-align: right; }
+    </style>
+</head>
+<body>
+
+<header>📊 株取引マスター事典</header>
+
+<div class="nav-container" id="categoryNav">
+    <div class="nav-item active" onclick="filterByCat('すべて')">すべて</div>
+    <div class="nav-item" onclick="filterByCat('チャート形状')">チャート形状</div>
+    <div class="nav-item" onclick="filterByCat('テクニカル')">テクニカル/足</div>
+    <div class="nav-item" onclick="filterByCat('ファンダメンタルズ')">ファンダメンタルズ</div>
+    <div class="nav-item" onclick="filterByCat('運用・心理')">運用・心理</div>
+    <div class="nav-item" onclick="filterByCat('その他')">その他</div>
+</div>
+
+<div class="container">
+    <input type="text" class="search-bar" id="searchBox" placeholder="用語を検索（例: 三尊, CPI...）" oninput="renderCards()">
+    <div id="cardContainer"></div>
+</div>
+
+<div class="fab" onclick="openModal()">＋</div>
+
+<!-- 単語追加モーダル -->
+<div class="modal" id="addModal">
+    <div class="modal-content">
+        <h3>単語の追加</h3>
+        <label>カテゴリー</label>
+        <select id="m-cat">
+            <option>チャート形状</option>
+            <option>テクニカル</option>
+            <option>ファンダメンタルズ</option>
+            <option>運用・心理</option>
+            <option>その他</option>
+        </select>
+        <label>単語名</label>
+        <input type="text" id="m-word" placeholder="例: 押し目買い">
+        <label>重要度</label>
+        <select id="m-imp">
+            <option value="5">★★★★★ (必須)</option>
+            <option value="4">★★★★☆ (重要)</option>
+            <option value="3">★★★☆☆ (標準)</option>
+            <option value="2">★★☆☆☆ (予備)</option>
+            <option value="1">★☆☆☆☆ (参考)</option>
+        </select>
+        <label>意味・定義</label>
+        <textarea id="m-def" rows="4" placeholder="用語の解説やトレードへの活かし方を入力"></textarea>
+        <div class="btn-group">
+            <button class="btn btn-cancel" onclick="closeModal()">キャンセル</button>
+            <button class="btn btn-save" onclick="saveNewWord()">保存する</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 網羅的マスターデータ
+    const masterData = [
+        { category: "チャート形状", word: "三尊（ヘッドアンドショルダー）", importance: 5, definition: "中央が高い3つの山。上昇トレンドの終焉と強力な反転下落を示すシグナル。", plotData: [10, 15, 12, 20, 12, 15, 10] },
+        { category: "チャート形状", word: "逆三尊", importance: 5, definition: "底値圏で出現する3つの谷。強力な上昇転換のサイン。", plotData: [20, 15, 18, 10, 18, 15, 20] },
+        { category: "チャート形状", word: "ダブルトップ", importance: 5, definition: "同じ高さの山が2つ並ぶM字型。高値更新に失敗し下落へ転じる形。", plotData: [10, 20, 12, 20, 10] },
+        { category: "チャート形状", word: "ダブルボトム", importance: 5, definition: "同じ深さの谷が2つ並ぶW字型。底打ちを確認し上昇へ転じる形。", plotData: [20, 10, 18, 10, 20] },
+        { category: "チャート形状", word: "三角保ち合い（収束）", importance: 4, definition: "上下幅が狭まりパワーを溜めている状態。抜けた方向へ大きく動く。", plotData: [10, 19, 11, 17, 12, 15, 13, 14] },
+        { category: "チャート形状", word: "上昇フラッグ", importance: 4, definition: "急騰後、並行したチャネルで一時調整。再度上昇する確率が高い継続パターン。", plotData: [5, 20, 18, 19, 17, 18, 16, 17, 25] },
+        { category: "チャート形状", word: "上昇ペナント", importance: 4, definition: "急騰後、小さな三角保ち合いを形成。トレンド継続のサイン。", plotData: [5, 20, 16, 19, 17, 18, 25] },
+        { category: "チャート形状", word: "ソーサーボトム", importance: 3, definition: "緩やかなU字を描く底。長期にわたるエネルギー充填後の上昇を示す。", plotData: [20, 16, 13, 12, 13, 16, 20] },
+        { category: "チャート形状", word: "カップアンドハンドル", importance: 4, definition: "U字型の後に小さな調整（取っ手）がつく形。爆発的な上昇の前兆。", plotData: [20, 14, 10, 14, 20, 18, 19, 25] },
+        { category: "テクニカル", word: "大陽線 / 大陰線", importance: 5, definition: "実体が非常に長い足。相場参加者の意志が一方に強く傾いた証拠。" },
+        { category: "テクニカル", word: "下髭（したひげ）", importance: 5, definition: "安値から急反発した跡。強い買い支えがある証拠で底打ちを示唆。" },
+        { category: "テクニカル", word: "上髭（うわひげ）", importance: 4, definition: "高値から押し戻された跡。売り圧力が強く天井になりやすい。" },
+        { category: "テクニカル", word: "ゴールデンクロス / デッドクロス", importance: 4, definition: "移動平均線の交差。トレンドの発生や転換を検知する基本指標。" },
+        { category: "テクニカル", word: "出来高", importance: 5, definition: "取引成立数。価格推移の「信頼性」を裏付けるエネルギーの総量。" },
+        { category: "テクニカル", word: "ボラティリティ", importance: 4, definition: "価格変動の激しさ。リスクとリターンの振幅幅を示す。" },
+        { category: "テクニカル", word: "RSI / MACD", importance: 3, definition: "買われすぎ・売られすぎや、トレンドの強さを測る指標。" },
+        { category: "ファンダメンタルズ", word: "CPI（消費者物価指数）", importance: 5, definition: "物価上昇率。金利政策に直結し、市場全体を揺らす最重要経済指標。" },
+        { category: "ファンダメンタルズ", word: "政策金利", importance: 5, definition: "中央銀行が設定する金利。株価に対しては重力（抑制力）として働く。" },
+        { category: "ファンダメンタルズ", word: "PER / PBR", importance: 4, definition: "利益や資産から見た株価の割安性。企業の健康診断書的な数値。" },
+        { category: "ファンダメンタルズ", word: "ROE", importance: 3, definition: "自己資本利益率。資本をどれだけ効率よく利益に変えたかを示す効率指標。" },
+        { category: "ファンダメンタルズ", word: "上方修正 / 下方修正", importance: 4, definition: "企業が業績予想を書き換えること。サプライズによる急騰急落の主因。" },
+        { category: "ファンダメンタルズ", word: "コンセンサス", importance: 4, definition: "市場の平均予想値。実績がこれを下回ると好決算でも売られることがある。" },
+        { category: "運用・心理", word: "損切り（ストップロス）", importance: 5, definition: "損失を限定させる決済。破産を防ぐための究極の安全弁。" },
+        { category: "運用・心理", word: "逆指値", importance: 5, definition: "特定の価格以下で売る自動注文。感情を排除したリスク管理に必須。" },
+        { category: "運用・心理", word: "期待値", importance: 5, definition: "統計的な勝算。正の期待値を持つ手法のみを繰り返すのが投資の鉄則。" },
+        { category: "運用・心理", word: "プロスペクト理論", importance: 4, definition: "「損を認めたくない」心理バグ。損切りを遅らせる最大の敵。" },
+        { category: "運用・心理", word: "押し目買い / 戻り売り", importance: 4, definition: "トレンド中の一次的な逆行（安値や高値）を狙う効率的な手法。" },
+        { category: "運用・心理", word: "塩漬け", importance: 3, definition: "損切りできずに含み損を抱えたまま放置すること。資金効率を下げる。" },
+        { category: "その他", word: "地政学リスク", importance: 3, definition: "戦争や紛争などの外的要因。テクニカルを無視した急落を招く外来波。" },
+        { category: "その他", word: "アルゴリズム", importance: 3, definition: "AIによる超高速取引。急なフラッシュクラッシュの主犯。" },
+        { category: "その他", word: "窓開け（ギャップ）", importance: 3, definition: "材料により価格が跳んで始まる現象。トレンドの強さを示す。" },
+        { category: "その他", word: "追証（おいしょう）", importance: 4, definition: "信用取引で損失が膨らみ追加金を求められること。借金リスクの警告。" },
+        { category: "その他", word: "だまし", importance: 4, definition: "サイン通りに動いた直後に逆行する現象。機関投資家の仕掛けなどで起こる。" }
+    ];
+
+    let dictionary = JSON.parse(localStorage.getItem('my_trade_dict')) || masterData;
+    let activeCat = "すべて";
+
+    function filterByCat(cat) {
+        activeCat = cat;
+        document.querySelectorAll('.nav-item').forEach(el => {
+            el.classList.toggle('active', el.innerText === cat);
+        });
+        renderCards();
+    }
+
+    function renderCards() {
+        const container = document.getElementById('cardContainer');
+        const searchTerm = document.getElementById('searchBox').value.toLowerCase();
+        container.innerHTML = "";
+
+        // フィルタリングとソート（重要度順）
+        const filtered = dictionary.filter(item => {
+            const matchCat = (activeCat === "すべて" || item.category === activeCat);
+            const matchSearch = (item.word.toLowerCase().includes(searchTerm) || item.definition.toLowerCase().includes(searchTerm));
+            return matchCat && matchSearch;
+        }).sort((a, b) => b.importance - a.importance);
+
+        filtered.forEach((item, index) => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            const stars = "★".repeat(item.importance) + "☆".repeat(5 - item.importance);
+            
+            let chartArea = item.plotData ? `<div class="chart-wrapper"><canvas id="canvas-${index}"></canvas></div>` : "";
+
+            card.innerHTML = `
+                <div class="card-header">
+                    <div>
+                        <div class="word-title">${item.word}</div>
+                        <div class="cat-tag">${item.category}</div>
+                    </div>
+                    <div class="stars">${stars}</div>
+                </div>
+                <div class="definition">${item.definition}</div>
+                ${chartArea}
+                <span class="delete-link" onclick="deleteWord('${item.word}')">この単語を削除</span>
+            `;
+            container.appendChild(card);
+
+            if(item.plotData) {
+                new Chart(document.getElementById(`canvas-${index}`), {
+                    type: 'line',
+                    data: {
+                        labels: item.plotData.map((_, i) => i),
+                        datasets: [{
+                            data: item.plotData,
+                            borderColor: '#2c3e50',
+                            borderWidth: 2,
+                            fill: true,
+                            backgroundColor: 'rgba(44, 62, 80, 0.05)',
+                            tension: 0.2,
+                            pointRadius: 3
+                        }]
+                    },
+                    options: {
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { x: { display: false }, y: { display: false, grid: { display: false } } }
+                    }
+                });
+            }
+        });
+    }
+
+    function openModal() { document.getElementById('addModal').style.display = 'flex'; }
+    function closeModal() { document.getElementById('addModal').style.display = 'none'; }
+
+    function saveNewWord() {
+        const word = document.getElementById('m-word').value;
+        const def = document.getElementById('m-def').value;
+        const cat = document.getElementById('m-cat').value;
+        const imp = parseInt(document.getElementById('m-imp').value);
+
+        if(!word || !def) { alert("項目を埋めてください"); return; }
+
+        dictionary.push({ category: cat, word: word, importance: imp, definition: def });
+        localStorage.setItem('my_trade_dict', JSON.stringify(dictionary));
+        
+        closeModal();
+        document.getElementById('m-word').value = "";
+        document.getElementById('m-def').value = "";
+        renderCards();
+    }
+
+    function deleteWord(wordName) {
+        if(confirm(`「${wordName}」を削除しますか？`)) {
+            dictionary = dictionary.filter(i => i.word !== wordName);
+            localStorage.setItem('my_trade_dict', JSON.stringify(dictionary));
+            renderCards();
+        }
+    }
+
+    // 初回レンダリング
+    window.onload = renderCards;
+</script>
+</body>
+</html>
